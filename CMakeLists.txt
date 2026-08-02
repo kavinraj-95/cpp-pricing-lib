@@ -55,9 +55,37 @@ target_include_directories(pricecore PUBLIC
 # Apply warning flags to library target only
 target_compile_options(pricecore PRIVATE -Wall -Wextra -Wpedantic -Werror)
 
+# Public headers. Every entry must have a matching tests/headers/check_<name>.cpp
+# that includes it alone; see the self-containment check below.
+set(PRICECORE_HEADERS
+    types
+    payoff
+    analytic
+    rng
+    mc
+    fd
+    localvol
+)
+
+# Per-header self-containment sources: one translation unit per header, each of
+# which includes exactly that header, first and alone. If any header depends on a
+# prior include, its check TU fails to compile.
+set(PRICECORE_HEADER_CHECK_SOURCES "")
+foreach(header IN LISTS PRICECORE_HEADERS)
+    set(check_source "${CMAKE_CURRENT_SOURCE_DIR}/tests/headers/check_${header}.cpp")
+    if(NOT EXISTS "${check_source}")
+        message(FATAL_ERROR
+            "Missing self-containment check for include/pricecore/${header}.hpp. "
+            "Create ${check_source} containing only '#include <pricecore/${header}.hpp>'.")
+    endif()
+    list(APPEND PRICECORE_HEADER_CHECK_SOURCES "${check_source}")
+endforeach()
+
 # Test target
 add_executable(test_pricecore
     tests/test_smoke.cpp
+    tests/test_headers.cpp
+    ${PRICECORE_HEADER_CHECK_SOURCES}
 )
 target_link_libraries(test_pricecore PRIVATE
     pricecore
@@ -108,6 +136,7 @@ if(CLANG_FORMAT_EXECUTABLE)
             include/pricecore/*.hpp
             src/*.cpp
             tests/*.cpp
+            tests/headers/*.cpp
             python/*.cpp
         WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
         COMMENT "Running clang-format"
